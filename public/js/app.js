@@ -402,9 +402,9 @@ function renderStats(courses) {
 function updateCreditTotal() {
   let totalCredits = 0;
   scheduleListEl.querySelectorAll(".sched-item").forEach((item) => {
-    totalCredits += item.dataset.credits;
+    totalCredits += Number(item.dataset.credits || 0);
   });
-  $("stat-credits").textContent = totalCredits;
+  $("stat-credits").textContent = String(totalCredits);
 }
 
 function weeklyHours(courses) {
