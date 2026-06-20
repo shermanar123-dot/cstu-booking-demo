@@ -70,7 +70,12 @@ def courses_conflict(course_a, course_b):
     shared_days = set(course_a["days"]) & set(course_b["days"])
     if not shared_days:
         return False
-    return course_a["startTime"] == course_b["startTime"]
+    return times_overlap(
+        parse_time(course_a["startTime"]),
+        parse_time(course_a["endTime"]),
+        parse_time(course_b["startTime"]),
+        parse_time(course_b["endTime"]),
+    )
 
 
 def has_open_seat(enrolled, capacity):
@@ -105,6 +110,15 @@ def evaluate_booking(courses_by_id, current_booking_ids, enrolled_count, course_
 
     if not has_open_seat(enrolled_count, course["capacity"]):
         return False, "This course is full."
+
+    # Enforce credit limit: a student may not exceed 20 total credits.
+    total_credits = 0
+    for bid in current_booking_ids:
+        b = courses_by_id.get(bid)
+        if b:
+            total_credits += int(b.get("credits", 0))
+    if total_credits + int(course.get("credits", 0)) > 20:
+        return False, "Cannot add course: credit limit of 20 would be exceeded."
 
     for booked_id in current_booking_ids:
         booked = courses_by_id.get(booked_id)

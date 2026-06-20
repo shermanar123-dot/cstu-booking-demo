@@ -204,17 +204,55 @@ function switchView(view) {
 /* =================================================================
    Catalog
    ================================================================= */
+function levenshtein(a, b) {
+  if (a === b) return 0;
+  const al = a.length, bl = b.length;
+  if (al === 0) return bl;
+  if (bl === 0) return al;
+  const v0 = new Array(bl + 1);
+  const v1 = new Array(bl + 1);
+  for (let j = 0; j <= bl; j++) v0[j] = j;
+  for (let i = 0; i < al; i++) {
+    v1[0] = i + 1;
+    for (let j = 0; j < bl; j++) {
+      const cost = a[i] === b[j] ? 0 : 1;
+      v1[j + 1] = Math.min(v1[j] + 1, v0[j + 1] + 1, v0[j] + cost);
+    }
+    for (let j = 0; j <= bl; j++) v0[j] = v1[j];
+  }
+  return v1[bl];
+}
+
+function fuzzyTokenInHay(hay, token) {
+  if (!token) return true;
+  if (hay.includes(token)) return true;
+  const words = hay.split(/\W+/).filter(Boolean);
+  for (const w of words) {
+    if (Math.abs(w.length - token.length) > 2) continue;
+    if (levenshtein(w, token) <= 2) return true;
+  }
+  return false;
+}
+
 function applyFilters() {
-  const query = searchInput.value.trim();
+  const query = searchInput.value.trim().toLowerCase();
   const department = departmentFilter.value;
   const type = typeFilter.value;
 
   const filtered = state.courses.filter((course) => {
+    const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
+    const hay = (
+      (course.title || "") + " " +
+      (course.code || "") + " " +
+      (course.instructor || "") + " " +
+      (course.description || "") + " " +
+      (course.department || "")
+    ).toLowerCase();
+
     const matchesSearch =
       !query ||
-      course.title.includes(query) ||
-      course.code.includes(query) ||
-      course.instructor.includes(query);
+      tokens.every((tok) => fuzzyTokenInHay(hay, tok));
+
     const matchesDepartment = !department || course.department === department;
     const matchesType = !type || course.type === type;
     return matchesSearch && matchesDepartment && matchesType;
@@ -293,6 +331,14 @@ async function toggleEnrollment(courseId) {
       state.bookingIds.delete(courseId);
       showToast("Dropped " + (course ? course.code : "course") + ".", "success");
     } else {
+      // Prevent exceeding 20 credit limit on the client before calling API.
+      const enrolledCoursesArr = state.courses.filter((c) => state.bookingIds.has(c.id));
+      const currentCredits = enrolledCoursesArr.reduce((sum, c) => sum + Number(c.credits || 0), 0);
+      const courseCredits = Number(course ? course.credits || 0 : 0);
+      if (currentCredits + courseCredits > 20) {
+        showToast("Cannot add course: credit limit of 20 would be exceeded.", "error");
+        return;
+      }
       await API.book(courseId);
       state.bookingIds.add(courseId);
       showToast("Added " + (course ? course.code : "course") + " to your schedule.", "success");
